@@ -156,6 +156,14 @@ function onInput(event: Event): void {
 function onClick(event: Event): void {
   const target = event.target;
   if (!(target instanceof Element)) return;
+  const serviceButton = target.closest("button[data-service]");
+  if (serviceButton instanceof HTMLButtonElement) {
+    const next = serviceButton.dataset.service || "all";
+    if (next === state.service) return;
+    state.service = next;
+    void load();
+    return;
+  }
   const button = target.closest("button[data-sort]");
   if (!(button instanceof HTMLButtonElement)) return;
   const key = button.dataset.sort;
@@ -191,41 +199,55 @@ function render(): void {
 function page(briefing: Briefing): string {
   const sorted = sortRows(briefing);
   return `
-    ${header(briefing)}
-    <h1>${briefing.headline_tone === "worse" ? '<span class="mark" aria-hidden="true"></span>' : ""}${esc(briefing.title)}</h1>
-    <p class="dek">${esc(briefing.dek)}</p>
-    ${errorMessage ? `<p class="error" role="alert">${esc(errorMessage)}</p>` : ""}
-    <p class="scope">${esc(briefing.kpi_scope)}</p>
-    <section class="kpis" aria-label="Decision numbers">
-      ${briefing.kpis.map(kpi).join("")}
-    </section>
-    ${briefing.context ? `<p class="context">${esc(briefing.context)}</p>` : ""}
-    <section class="panel" aria-label="Evidence">
-      ${chart(briefing)}
-      ${table(briefing, sorted)}
-    </section>
-    ${notes(briefing)}
+    ${sidebar(briefing)}
+    <main class="wrap">
+      ${header(briefing)}
+      <div class="body">
+        <p class="header-note"><span class="star" aria-hidden="true">*</span>${esc(briefing.header_note)}</p>
+        <h1>${briefing.headline_tone === "worse" ? '<span class="mark" aria-hidden="true"></span>' : ""}${esc(briefing.title)}</h1>
+        <p class="dek">${esc(briefing.dek)}</p>
+        ${errorMessage ? `<p class="error" role="alert">${esc(errorMessage)}</p>` : ""}
+        <p class="scope">${esc(briefing.kpi_scope)}</p>
+        <section class="kpis" aria-label="Decision numbers">
+          ${briefing.kpis.map(kpi).join("")}
+        </section>
+        ${briefing.context ? `<p class="context">${esc(briefing.context)}</p>` : ""}
+        <section class="panel" aria-label="Evidence">
+          ${chart(briefing)}
+          ${table(briefing, sorted)}
+        </section>
+        ${notes(briefing)}
+      </div>
+    </main>
+  `;
+}
+
+function sidebar(briefing: Briefing): string {
+  const items = [{ name: "All services", value: "all" }]
+    .concat(briefing.services.map((name) => ({ name, value: name })))
+    .map((item) => {
+      const current = state.service === item.value;
+      return `<button type="button" data-service="${esc(item.value)}"${current ? ' aria-current="true"' : ""}><span class="mark" aria-hidden="true"></span>${esc(item.name)}</button>`;
+    })
+    .join("");
+  return `
+    <aside class="side">
+      <div class="side-head">
+        <p class="kicker">Morning briefing</p>
+      </div>
+      <nav aria-label="Services">
+        <p class="side-label">Services</p>
+        ${items}
+      </nav>
+    </aside>
   `;
 }
 
 function header(briefing: Briefing): string {
-  const options = ['<option value="all">All services</option>']
-    .concat(briefing.services.map((name) => {
-      const selected = state.service === name ? " selected" : "";
-      return `<option value="${esc(name)}"${selected}>${esc(name)}</option>`;
-    }))
-    .join("");
   const searching = state.service !== "all";
   return `
     <header class="top">
-      <div>
-        <p class="kicker">Morning briefing</p>
-        <p class="header-note">${esc(briefing.header_note)}</p>
-      </div>
       <form id="filters">
-        <label>Service
-          <select name="service">${options}</select>
-        </label>
         <label>From
           <input type="date" name="start" required value="${esc(state.start)}" min="${esc(briefing.data_start ?? "")}" max="${esc(briefing.data_end ?? "")}">
         </label>
@@ -276,16 +298,17 @@ function chart(briefing: Briefing): string {
     : "";
 
   const coords = series.map((point, index) => `${x(index).toFixed(1)},${y(point.error_rate).toFixed(1)}`);
-  const rising = firstRecent >= 0 && series[series.length - 1].error_rate > series[firstRecent].error_rate;
-  const recentCoords = firstRecent >= 0 ? coords.slice(firstRecent) : [];
-  const line = `<polyline fill="none" stroke="#1a1814" stroke-width="2" points="${coords.join(" ")}"></polyline>`;
+  const rising = firstRecent > 0 && series[series.length - 1].error_rate > series[firstRecent].error_rate;
+  const stroke = `fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"`;
+  const line = `<polyline ${stroke} stroke="#1a1814" points="${(rising ? coords.slice(0, firstRecent + 1) : coords).join(" ")}"></polyline>`;
   const recentLine = rising
-    ? `<polyline fill="none" stroke="#8e2f2a" stroke-width="2.5" points="${recentCoords.join(" ")}"></polyline>`
+    ? `<polyline ${stroke} stroke="#8e2f2a" points="${coords.slice(firstRecent).join(" ")}"></polyline>`
     : "";
 
   const dots = series.map((point, index) => {
     const recentDot = point.in_recent && rising;
-    return `<circle cx="${x(index).toFixed(1)}" cy="${y(point.error_rate).toFixed(1)}" r="3" fill="${recentDot ? "#8e2f2a" : "#1a1814"}"><title>${esc(shortDate(point.date))}, ${esc(percent(point.error_rate))}, ${esc(point.requests.toLocaleString("en-US"))} requests</title></circle>`;
+    const fill = recentDot ? "#8e2f2a" : "#1a1814";
+    return `<circle cx="${x(index).toFixed(1)}" cy="${y(point.error_rate).toFixed(1)}" r="2.4" fill="${fill}" stroke="#f7f4ee" stroke-width="1.5" vector-effect="non-scaling-stroke"><title>${esc(shortDate(point.date))}, ${esc(percent(point.error_rate))}, ${esc(point.requests.toLocaleString("en-US"))} requests</title></circle>`;
   }).join("");
 
   const yTop = percent(maxRate);
@@ -303,8 +326,8 @@ function chart(briefing: Briefing): string {
       <figcaption>${esc(caption)}</figcaption>
       <svg class="chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="${esc(described)}">
         ${band}
-        <line x1="${pad.l}" y1="${(pad.t + innerH).toFixed(1)}" x2="${width - pad.r}" y2="${(pad.t + innerH).toFixed(1)}" stroke="#d4cdc0"></line>
-        <line x1="${pad.l}" y1="${y(maxRate / 2).toFixed(1)}" x2="${width - pad.r}" y2="${y(maxRate / 2).toFixed(1)}" stroke="#d4cdc0" stroke-dasharray="3 4"></line>
+        <line x1="${pad.l}" y1="${(pad.t + innerH).toFixed(1)}" x2="${width - pad.r}" y2="${(pad.t + innerH).toFixed(1)}" stroke="#d4cdc0" stroke-width="1" vector-effect="non-scaling-stroke"></line>
+        <line x1="${pad.l}" y1="${y(maxRate / 2).toFixed(1)}" x2="${width - pad.r}" y2="${y(maxRate / 2).toFixed(1)}" stroke="#d4cdc0" stroke-width="1" stroke-dasharray="3 4" vector-effect="non-scaling-stroke"></line>
         <text x="${pad.l - 8}" y="${(pad.t + 4).toFixed(1)}" text-anchor="end" font-size="11" fill="#5e584f">${esc(yTop)}</text>
         <text x="${pad.l - 8}" y="${(y(maxRate / 2) + 4).toFixed(1)}" text-anchor="end" font-size="11" fill="#5e584f">${esc(yMid)}</text>
         ${line}
