@@ -1,0 +1,1 @@
+"""Morning briefing API."""

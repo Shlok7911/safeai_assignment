@@ -1,0 +1,278 @@
+:root {
+  color-scheme: light;
+  --paper: #e7e1d6;
+  --sheet: #f7f4ee;
+  --ink: #1a1814;
+  --muted: #5e584f;
+  --line: #d4cdc0;
+  --worse: #8e2f2a;
+  --worse-bg: #f6e6e1;
+  --better: #1d6b43;
+  --focus: #f3efe7;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: "Segoe UI", "Helvetica Neue", sans-serif;
+  font-size: 16px;
+  line-height: 1.45;
+}
+
+.wrap {
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: 28px 20px 72px;
+}
+
+.top {
+  display: block;
+}
+
+.kicker {
+  margin: 0;
+  font-size: 12px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.header-note {
+  margin: 4px 0 0;
+  color: var(--muted);
+}
+
+h1 {
+  font-family: Georgia, "Iowan Old Style", Palatino, "Palatino Linotype", serif;
+  font-weight: 500;
+  font-size: clamp(28px, 4vw, 40px);
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  margin: 22px 0 8px;
+}
+
+.mark {
+  display: inline-block;
+  width: 0.42em;
+  height: 0.42em;
+  margin-right: 0.28em;
+  background: var(--worse);
+  vertical-align: 0.08em;
+}
+
+.dek {
+  max-width: 40rem;
+  margin: 0;
+  font-size: 18px;
+}
+
+form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 16px;
+  margin: 14px 0 0;
+}
+
+label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+input,
+select {
+  font: inherit;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--ink);
+  background: var(--sheet);
+  border: 1px solid var(--line);
+  padding: 6px 8px;
+  min-width: 10.5rem;
+}
+
+input[type="search"] { min-width: 14rem; }
+
+input:disabled {
+  color: var(--muted);
+  background: var(--paper);
+}
+
+.scope {
+  margin: 22px 0 8px;
+  color: var(--muted);
+}
+
+.kpis {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+}
+
+.kpi {
+  background: var(--sheet);
+  border: 1px solid var(--line);
+  padding: 14px 16px 16px;
+}
+
+.kpi .label { color: var(--muted); font-size: 13px; }
+
+.kpi .value {
+  font-family: Georgia, "Iowan Old Style", Palatino, serif;
+  font-variant-numeric: tabular-nums;
+  font-size: 30px;
+  line-height: 1.15;
+  margin: 4px 0;
+}
+
+.kpi .delta {
+  font-variant-numeric: tabular-nums;
+  font-size: 14px;
+  margin: 0;
+}
+
+.kpi .detail {
+  color: var(--muted);
+  font-size: 13px;
+  margin: 8px 0 0;
+}
+
+.tone-worse { color: var(--worse); font-weight: 650; }
+.tone-better { color: var(--better); font-weight: 650; }
+.tone-flat,
+.tone-up,
+.tone-down { color: var(--ink); }
+
+.context {
+  max-width: 44rem;
+  margin: 14px 0 0;
+}
+
+.panel {
+  background: var(--sheet);
+  border: 1px solid var(--line);
+  margin-top: 18px;
+}
+
+figure.chart { margin: 0; padding: 14px 14px 0; }
+
+figcaption,
+.table-note {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.table-note { margin: 0; padding: 0 14px 12px; }
+
+svg.chart {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+svg.chart text {
+  font-family: "Segoe UI", "Helvetica Neue", sans-serif;
+}
+
+.table-wrap { overflow-x: auto; }
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+caption.sr-only,
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  border: 0;
+}
+
+th {
+  text-align: left;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+  padding: 0 10px 8px;
+}
+
+td {
+  border-top: 1px solid var(--line);
+  padding: 9px 10px;
+  font-variant-numeric: tabular-nums;
+  vertical-align: top;
+}
+
+th.num,
+td.num { text-align: right; }
+
+th button {
+  width: 100%;
+  margin: 0;
+  padding: 12px 0 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  color: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+
+th.num button { text-align: right; }
+
+.name {
+  font-family: "Cascadia Mono", "Segoe UI Mono", ui-monospace, monospace;
+  font-size: 14px;
+}
+
+.region {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+tbody tr.focus { background: var(--worse-bg); }
+tbody tr.latest { background: var(--focus); }
+tbody tr:hover { background: var(--focus); }
+tbody tr.focus:hover { background: var(--worse-bg); }
+
+.empty { margin: 0; padding: 8px 14px 16px; }
+
+details { margin-top: 22px; }
+summary { cursor: pointer; color: var(--muted); }
+details ul { margin: 10px 0; padding-left: 18px; }
+details li { margin: 6px 0; }
+
+.error {
+  background: var(--worse-bg);
+  border: 1px solid var(--worse);
+  padding: 10px 12px;
+  margin: 16px 0;
+}
+
+:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+@media (max-width: 800px) {
+  .kpis { grid-template-columns: 1fr; }
+  input, select, input[type="search"] { min-width: 0; width: 100%; }
+  label { width: 100%; }
+}
