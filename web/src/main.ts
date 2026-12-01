@@ -62,15 +62,37 @@ interface ViewState {
   start: string;
   end: string;
   q: string;
+  field: string;
   sortKey: string;
   sortDir: "asc" | "desc";
 }
+
+const FILTERS: Record<Briefing["table_mode"], { value: string; label: string }[]> = {
+  services: [
+    { value: "service", label: "Service" },
+    { value: "region", label: "Region" },
+    { value: "requests", label: "Requests" },
+    { value: "error_rate", label: "Error rate" },
+    { value: "error_rate_delta", label: "Vs prior" },
+    { value: "p95_ms", label: "p95" },
+    { value: "cost_usd", label: "Spend" },
+  ],
+  days: [
+    { value: "date", label: "Date" },
+    { value: "requests", label: "Requests" },
+    { value: "errors", label: "Errors" },
+    { value: "error_rate", label: "Error rate" },
+    { value: "p95_ms", label: "p95" },
+    { value: "cost_usd", label: "Cost" },
+  ],
+};
 
 const state: ViewState = {
   service: "all",
   start: "",
   end: "",
   q: "",
+  field: "service",
   sortKey: "error_rate_delta",
   sortDir: "desc",
 };
@@ -78,7 +100,6 @@ const state: ViewState = {
 let latest: Briefing | null = null;
 let errorMessage = "";
 let requestId = 0;
-let searchTimer = 0;
 
 const root = document.querySelector("#app");
 if (!(root instanceof HTMLElement)) {
@@ -87,7 +108,6 @@ if (!(root instanceof HTMLElement)) {
 const app: HTMLElement = root;
 
 document.addEventListener("change", onChange);
-document.addEventListener("input", onInput);
 document.addEventListener("submit", (event) => event.preventDefault());
 document.addEventListener("click", onClick);
 
@@ -99,7 +119,6 @@ async function load(): Promise<void> {
   if (state.service !== "all") params.set("service", state.service);
   if (state.start) params.set("start", state.start);
   if (state.end) params.set("end", state.end);
-  if (state.service === "all" && state.q.trim()) params.set("q", state.q.trim());
 
   try {
     const response = await fetch(`/api/briefing?${params.toString()}`);
@@ -132,6 +151,17 @@ async function load(): Promise<void> {
 
 function onChange(event: Event): void {
   const target = event.target;
+  if (target instanceof HTMLSelectElement && target.name === "field") {
+    state.field = target.value;
+    state.q = "";
+    render();
+    return;
+  }
+  if (target instanceof HTMLSelectElement && target.name === "choice") {
+    state.q = target.value;
+    render();
+    return;
+  }
   if (target instanceof HTMLSelectElement && target.name === "service") {
     state.service = target.value || "all";
     void load();
@@ -143,16 +173,6 @@ function onChange(event: Event): void {
   }
 }
 
-function onInput(event: Event): void {
-  const target = event.target;
-  if (!(target instanceof HTMLInputElement) || target.name !== "q") return;
-  state.q = target.value;
-  window.clearTimeout(searchTimer);
-  searchTimer = window.setTimeout(() => {
-    void load();
-  }, 200);
-}
-
 function onClick(event: Event): void {
   const target = event.target;
   if (!(target instanceof Element)) return;
@@ -160,6 +180,11 @@ function onClick(event: Event): void {
   if (serviceButton instanceof HTMLButtonElement) {
     const next = serviceButton.dataset.service || "all";
     if (next === state.service) return;
+    const nextMode = next === "all" ? "services" : "days";
+    state.q = "";
+    if (!FILTERS[nextMode].some((item) => item.value === state.field)) {
+      state.field = FILTERS[nextMode][0].value;
+    }
     state.service = next;
     void load();
     return;
@@ -244,7 +269,14 @@ function sidebar(briefing: Briefing): string {
 }
 
 function header(briefing: Briefing): string {
-  const searching = state.service !== "all";
+  const field = effectiveField(briefing.table_mode);
+  const picked = selectedChoice(briefing);
+  const columns = FILTERS[briefing.table_mode]
+    .map((item) => option(item.value, item.label, item.value === field))
+    .join("");
+  const values = choiceOptions(briefing, field)
+    .map((item) => option(item.value, item.label, item.value === picked))
+    .join("");
   return `
     <header class="top">
       <form id="filters">
@@ -254,12 +286,19 @@ function header(briefing: Briefing): string {
         <label>To
           <input type="date" name="end" required value="${esc(state.end)}" min="${esc(briefing.data_start ?? "")}" max="${esc(briefing.data_end ?? "")}">
         </label>
-        <label>Search
-          <input type="search" name="q" value="${esc(state.q)}" placeholder="${searching ? "Clear the service filter first" : "Filter the table"}" ${searching ? "disabled" : ""}>
+        <label>Filter
+          <span class="search">
+            <select name="field" aria-label="Column to filter">${columns}</select>
+            <select name="choice" aria-label="Value to filter">${values}</select>
+          </span>
         </label>
       </form>
     </header>
   `;
+}
+
+function option(value: string, label: string, selected: boolean): string {
+  return `<option value="${esc(value)}"${selected ? " selected" : ""}>${esc(label)}</option>`;
 }
 
 function kpi(item: Kpi): string {
@@ -353,8 +392,8 @@ function table(briefing: Briefing, rows: TableRow[]): string {
     ? "Each row is a day in the latest window."
     : "The table is the latest window. Sort a column to reorder it.";
   if (rows.length === 0) {
-    const empty = state.q.trim()
-      ? "No service matches that search."
+    const empty = selectedChoice(briefing)
+      ? "Nothing in the table matches that."
       : "Nothing in this window.";
     return `<h2 class="sr-only">${esc(heading)}</h2><p class="empty">${esc(empty)}</p>`;
   }
@@ -444,7 +483,148 @@ function fallback(): string {
 
 function sortRows(briefing: Briefing): TableRow[] {
   const { key, dir } = effectiveSort(briefing.table_mode);
-  return [...briefing.table].sort((a, b) => compare(a, b, key, dir));
+  return filterRows(briefing).sort((a, b) => compare(a, b, key, dir));
+}
+
+function filterRows(briefing: Briefing): TableRow[] {
+  const field = effectiveField(briefing.table_mode);
+  const choice = selectedChoice(briefing);
+  if (!choice) return [...briefing.table];
+  return briefing.table.filter((row) => rowMatches(briefing.table_mode, field, choice, row));
+}
+
+function selectedChoice(briefing: Briefing): string {
+  const field = effectiveField(briefing.table_mode);
+  const options = choiceOptions(briefing, field);
+  return options.some((item) => item.value === state.q) ? state.q : "";
+}
+
+function choiceOptions(briefing: Briefing, field: string): { value: string; label: string }[] {
+  const any = { value: "", label: "Any" };
+  if (field === "service" || field === "region" || field === "date") {
+    return [any, ...distinctChoices(briefing.table, field)];
+  }
+  if (field === "error_rate_delta") {
+    return [
+      any,
+      { value: "worse", label: "Got worse" },
+      { value: "flat", label: "About the same" },
+      { value: "better", label: "Got better" },
+    ];
+  }
+  return [any, ...bands(briefing.table_mode, field)];
+}
+
+function distinctChoices(rows: TableRow[], field: string): { value: string; label: string }[] {
+  const seen = new Map<string, string>();
+  for (const row of rows) {
+    if (field === "service" && row.service) seen.set(row.service, row.service);
+    if (field === "date" && row.date) seen.set(row.date, row.date_display ?? row.date);
+    if (field === "region" && row.region) {
+      for (const part of row.region.split(",")) {
+        const name = part.trim();
+        if (name) seen.set(name, name);
+      }
+    }
+  }
+  const items = [...seen].map(([value, label]) => ({ value, label }));
+  if (field === "region") items.sort((a, b) => a.label.localeCompare(b.label));
+  return items;
+}
+
+interface Band {
+  value: string;
+  label: string;
+  test: (row: TableRow) => boolean;
+}
+
+function bands(mode: Briefing["table_mode"], field: string): Band[] {
+  if (field === "error_rate") {
+    return mode === "days"
+      ? [
+          band("under-2", "Under 2%", (row) => inRange(row.error_rate, null, 0.02)),
+          band("2-to-3", "2% to 3%", (row) => inRange(row.error_rate, 0.02, 0.03)),
+          band("over-3", "Over 3%", (row) => inRange(row.error_rate, 0.03, null)),
+        ]
+      : [
+          band("under-0.5", "Under 0.5%", (row) => inRange(row.error_rate, null, 0.005)),
+          band("0.5-to-1", "0.5% to 1%", (row) => inRange(row.error_rate, 0.005, 0.01)),
+          band("over-1", "Over 1%", (row) => inRange(row.error_rate, 0.01, null)),
+        ];
+  }
+  if (field === "requests") {
+    return mode === "days"
+      ? [
+          band("under-200k", "Under 200k", (row) => inRange(row.requests, null, 200_000)),
+          band("over-200k", "200k and over", (row) => inRange(row.requests, 200_000, null)),
+        ]
+      : [
+          band("under-500k", "Under 500k", (row) => inRange(row.requests, null, 500_000)),
+          band("500k-to-1m", "500k to 1M", (row) => inRange(row.requests, 500_000, 1_000_000)),
+          band("over-1m", "Over 1M", (row) => inRange(row.requests, 1_000_000, null)),
+        ];
+  }
+  if (field === "errors") {
+    return [
+      band("under-5k", "Under 5k", (row) => inRange(row.errors, null, 5_000)),
+      band("5k-to-8k", "5k to 8k", (row) => inRange(row.errors, 5_000, 8_000)),
+      band("over-8k", "Over 8k", (row) => inRange(row.errors, 8_000, null)),
+    ];
+  }
+  if (field === "p95_ms") {
+    return mode === "days"
+      ? [
+          band("under-1s", "Under 1 s", (row) => inRange(row.p95_ms, null, 1_000)),
+          band("1-to-1.2s", "1 to 1.2 s", (row) => inRange(row.p95_ms, 1_000, 1_200)),
+          band("over-1.2s", "Over 1.2 s", (row) => inRange(row.p95_ms, 1_200, null)),
+        ]
+      : [
+          band("under-200ms", "Under 200 ms", (row) => inRange(row.p95_ms, null, 200)),
+          band("200-to-500ms", "200 to 500 ms", (row) => inRange(row.p95_ms, 200, 500)),
+          band("over-500ms", "Over 500 ms", (row) => inRange(row.p95_ms, 500, null)),
+        ];
+  }
+  if (field === "cost_usd") {
+    return mode === "days"
+      ? [
+          band("under-100", "Under $100", (row) => inRange(row.cost_usd, null, 100)),
+          band("over-100", "$100 and over", (row) => inRange(row.cost_usd, 100, null)),
+        ]
+      : [
+          band("under-400", "Under $400", (row) => inRange(row.cost_usd, null, 400)),
+          band("400-to-700", "$400 to $700", (row) => inRange(row.cost_usd, 400, 700)),
+          band("over-700", "Over $700", (row) => inRange(row.cost_usd, 700, null)),
+        ];
+  }
+  return [];
+}
+
+function band(value: string, label: string, test: (row: TableRow) => boolean): Band {
+  return { value, label, test };
+}
+
+function inRange(value: number | null | undefined, min: number | null, max: number | null): boolean {
+  if (value === null || value === undefined) return false;
+  if (min !== null && value < min) return false;
+  if (max !== null && value >= max) return false;
+  return true;
+}
+
+function rowMatches(mode: Briefing["table_mode"], field: string, choice: string, row: TableRow): boolean {
+  if (field === "service") return row.service === choice;
+  if (field === "date") return row.date === choice;
+  if (field === "region") {
+    return (row.region ?? "").split(",").some((part) => part.trim() === choice);
+  }
+  if (field === "error_rate_delta") return (row.delta_tone ?? "flat") === choice;
+  const match = bands(mode, field).find((item) => item.value === choice);
+  return match ? match.test(row) : true;
+}
+
+function effectiveField(mode: Briefing["table_mode"]): string {
+  const allowed = FILTERS[mode].map((item) => item.value);
+  if (allowed.includes(state.field)) return state.field;
+  return allowed[0];
 }
 
 function effectiveSort(mode: Briefing["table_mode"]): { key: string; dir: "asc" | "desc" } {

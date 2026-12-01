@@ -206,7 +206,25 @@ select {
   min-width: 0;
 }
 
-input[type="search"] { width: 220px; }
+.search {
+  display: flex;
+  align-items: stretch;
+}
+
+.search select[name="field"] {
+  width: 124px;
+  padding-right: 6px;
+  border-right: 0;
+  background: #efeae2;
+}
+
+.search select[name="choice"] { width: 176px; }
+
+.search select:focus,
+.search select:focus-visible {
+  outline: none;
+  border-color: var(--line);
+}
 
 input:disabled {
   color: var(--muted);
@@ -441,7 +459,10 @@ details p { font-size: 14px; line-height: 1.45; }
 @media (max-width: 720px) {
   .kpis { grid-template-columns: 1fr; }
   label, label:last-child { flex-basis: 100%; }
-  input, input[type="search"] { width: auto; flex: 1; }
+  .search { flex: 1; min-width: 0; }
+  .search select[name="field"] { width: 112px; flex: 0 0 auto; }
+  .search select[name="choice"] { width: auto; flex: 1; min-width: 0; }
+  input { width: auto; flex: 1; }
   h1 { font-size: 26px; }
   .kpi .value { font-size: 26px; }
   th, td { padding-left: 12px; padding-right: 12px; }
