@@ -1,0 +1,9 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "functions": {
+    "api/main.py": {
+      "includeFiles": "{data/**,web/index.html,web/dist/**}",
+      "excludeFiles": "{web/node_modules/**,tests/**,**/.pytest_cache/**,**/__pycache__/**}"
+    }
+  }
+}
